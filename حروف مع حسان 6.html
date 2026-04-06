@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>حروف مع حسَّان البياضي - النسخة المطورة</title>
+    <style>
+        body { font-family: sans-serif; background: #0f172a; color: white; display: flex; flex-direction: column; align-items: center; padding: 20px; margin: 0; }
+        h1 { color: #38bdf8; margin-bottom: 5px; }
+        #timer-display { font-size: 60px; font-weight: bold; color: #fbbf24; margin: 10px 0; font-family: monospace; }
+        
+        .main-layout { display: flex; gap: 40px; align-items: flex-start; margin-top: 30px; position: relative; }
+        
+        /* لوحة التعليمات يمين الشاشة */
+        .instructions {
+            background: #1e293b; padding: 15px; border-radius: 12px; border: 1px solid #334155;
+            width: 150px; font-size: 14px; line-height: 1.6; color: #cbd5e1;
+        }
+        .instructions b { color: white; display: block; margin-bottom: 5px; border-bottom: 1px solid #334155; }
+        .txt-orange { color: #f97316; font-weight: bold; }
+        .txt-green { color: #22c55e; font-weight: bold; }
+
+        /* لوحة الألوان */
+        .palette { background: #1e293b; padding: 15px; border-radius: 12px; display: flex; flex-direction: column; gap: 12px; border: 2px solid #334155; position: sticky; top: 20px; }
+        .tool { width: 50px; height: 50px; border-radius: 10px; cursor: pointer; border: 3px solid transparent; transition: 0.2s; position: relative; }
+        .tool.active { border-color: white; transform: scale(1.1); box-shadow: 0 0 10px rgba(255,255,255,0.2); }
+        .bg-orange { background: #f97316; }
+        .bg-green { background: #22c55e; }
+        .bg-yellow { background: #fbbf24; } /* لون حرف الجولة */
+        .bg-reset { background: #cbd5e1; display: flex; align-items: center; justify-content: center; color: black; font-weight: bold; font-size: 18px; }
+
+        /* منطقة اللعب */
+        .game-area { position: relative; width: 580px; height: 450px; }
+        
+        .cell { 
+            position: absolute; width: 100px; height: 110px; background: #cbd5e1; 
+            color: #0f172a; display: flex; align-items: center; justify-content: center; 
+            font-size: 30px; font-weight: bold; cursor: pointer;
+            clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+            transition: background 0.3s, transform 0.2s;
+        }
+        .cell:hover { transform: scale(1.02); z-index: 10; }
+        .cell.orange { background: #f97316 !important; color: white; }
+        .cell.green { background: #22c55e !important; color: white; }
+        .cell.yellow { background: #fbbf24 !important; color: #0f172a; border: 2px solid white; }
+
+        .btn-group { display: flex; gap: 10px; }
+        button { padding: 10px 20px; font-size: 16px; cursor: pointer; border-radius: 8px; border: none; font-weight: bold; transition: 0.2s; }
+        .btn-start { background: #22c55e; color: white; }
+        .btn-timer-reset { background: #fbbf24; color: #0f172a; }
+        .btn-reset { background: #ef4444; color: white; }
+    </style>
+</head>
+<body>
+
+    <h1>حروف مع حسَّان البياضي</h1>
+    <div id="timer-display">10</div>
+    
+    <div class="btn-group">
+        <button class="btn-start" onclick="startT()">ابدأ المؤقت</button>
+        <button class="btn-timer-reset" onclick="resetTimerOnly()">إعادة المؤقت</button>
+        <button class="btn-reset" onclick="confirmReset()">إعادة اللعبة</button>
+    </div>
+
+    <div class="main-layout">
+        <div class="instructions">
+            <b>طريقة الفوز:</b>
+            الفريق <span class="txt-orange">البرتقالي</span>: توصيل الحروف بشكل <br><b>(أفقي)</b>.<br><br>
+            الفريق <span class="txt-green">الأخضر</span>: توصيل الحروف بشكل <br><b>(عمودي)</b>.
+        </div>
+
+        <div class="palette">
+            <div id="btn-orange" class="tool bg-orange active" onclick="setCol('orange')"></div>
+            <div id="btn-green" class="tool bg-green" onclick="setCol('green')"></div>
+            <div id="btn-yellow" class="tool bg-yellow" onclick="setCol('yellow')"></div>
+            <div id="btn-white" class="tool bg-reset" onclick="setCol('white')">X</div>
+            <small style="text-align:center; font-size:10px;">اختر اللون</small>
+        </div>
+
+        <div class="game-area" id="board"></div>
+    </div>
+
+    <audio id="bell-sound" src="https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3"></audio>
+
+    <script>
+        let selectedColor = 'orange';
+        let timer = null;
+        let seconds = 10;
+        const letters = "أبتثجحخدذرزسشصضطظعغفقموكه".split("");
+        const cellsMatrix = Array.from({ length: 5 }, () => []);
+
+        function setCol(c) {
+            selectedColor = c;
+            document.querySelectorAll('.tool').forEach(t => t.classList.remove('active'));
+            document.getElementById('btn-' + (c=='white'?'white':c)).classList.add('active');
+        }
+
+        const board = document.getElementById('board');
+        const xStep = 102; 
+        const yStep = 84;  
+
+        for (let r = 0; r < 5; r++) {
+            for (let c = 0; c < 5; c++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                cell.innerText = letters[r * 5 + c] || '';
+                
+                let xPos = c * xStep;
+                if (r % 2 !== 0) xPos += xStep / 2;
+                let yPos = r * yStep;
+
+                cell.style.left = xPos + 'px';
+                cell.style.top = yPos + 'px';
+
+                cell.onclick = function() {
+                    this.classList.remove('orange', 'green', 'yellow');
+                    if (selectedColor !== 'white') this.classList.add(selectedColor);
+                    checkWin();
+                };
+                board.appendChild(cell);
+                cellsMatrix[r][c] = cell;
+            }
+        }
+
+        function confirmReset() {
+            if (confirm("هل أنت متأكد من مسح اللوحة بالكامل؟")) {
+                document.querySelectorAll('.cell').forEach(c => c.classList.remove('orange', 'green', 'yellow'));
+                resetTimerOnly();
+            }
+        }
+
+        function resetTimerOnly() {
+            clearInterval(timer);
+            stopBell();
+            seconds = 10;
+            document.getElementById('timer-display').innerText = seconds;
+        }
+
+        function startT() {
+            resetTimerOnly();
+            timer = setInterval(() => {
+                seconds--;
+                document.getElementById('timer-display').innerText = seconds;
+                if(seconds <= 0) {
+                    clearInterval(timer);
+                    playBell();
+                }
+            }, 1000);
+        }
+
+        function playBell() {
+            const bell = document.getElementById('bell-sound');
+            bell.currentTime = 0;
+            bell.play();
+            // إيقاف الصوت بعد 3 ثوانٍ
+            setTimeout(() => {
+                stopBell();
+            }, 3000);
+        }
+
+        function stopBell() {
+            const bell = document.getElementById('bell-sound');
+            bell.pause();
+            bell.currentTime = 0;
+        }
+
+        function checkWin() {
+            if (findPath('orange', true)) setTimeout(() => alert("فاز الفريق البرتقالي!"), 100);
+            if (findPath('green', false)) setTimeout(() => alert("فاز الفريق الأخضر!"), 100);
+        }
+
+        function findPath(color, horizontal) {
+            let visited = Array.from({ length: 5 }, () => Array(5).fill(false));
+            let queue = [];
+            for (let i = 0; i < 5; i++) {
+                let r = horizontal ? i : 0, c = horizontal ? 0 : i;
+                if (cellsMatrix[r][c].classList.contains(color)) {
+                    queue.push([r, c]); visited[r][c] = true;
+                }
+            }
+            while (queue.length > 0) {
+                let [r, c] = queue.shift();
+                if (horizontal && c === 4) return true;
+                if (!horizontal && r === 4) return true;
+                let neighbors = [[r, c-1], [r, c+1], [r-1, c], [r+1, c]];
+                if (r % 2 === 0) neighbors.push([r-1, c-1], [r+1, c-1]);
+                else neighbors.push([r-1, c+1], [r+1, c+1]);
+                for (let [nr, nc] of neighbors) {
+                    if (nr>=0 && nr<5 && nc>=0 && nc<5 && !visited[nr][nc] && cellsMatrix[nr][nc].classList.contains(color)) {
+                        visited[nr][nc] = true; queue.push([nr, nc]);
+                    }
+                }
+            }
+            return false;
+        }
+    </script>
+</body>
+</html>
